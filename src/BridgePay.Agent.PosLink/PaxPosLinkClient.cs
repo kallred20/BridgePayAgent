@@ -342,6 +342,7 @@ public sealed class PaxPosLinkClient : IPaxPosLinkClient
             var success =
                 string.Equals(responseCode, "000000", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(responseCode, "0", StringComparison.OrdinalIgnoreCase);
+            var href = response.HostTraceInformation?.HostReferenceNumber ?? string.Empty;
 
             _logger.LogInformation(
                 "PAX sale finished for payment {PaymentId} terminal {TerminalId}: success={Success}, code={ResponseCode}, message={ResponseMessage}",
@@ -350,6 +351,12 @@ public sealed class PaxPosLinkClient : IPaxPosLinkClient
                 success,
                 responseCode,
                 response.ResponseMessage ?? string.Empty);
+
+            _logger.LogInformation(
+                "PAX sale HREF for payment {PaymentId} terminal {TerminalId}: href={Href}",
+                request.PaymentId,
+                request.TerminalId,
+                href);
 
             return new TerminalTransactionResult
             {
@@ -496,6 +503,12 @@ public sealed class PaxPosLinkClient : IPaxPosLinkClient
                 response.TraceInformation?.ReferenceNumber ?? string.Empty,
                 response.TraceInformation?.EcrReferenceNumber ?? string.Empty,
                 response.HostInformation?.HostReferenceNumber ?? string.Empty);
+
+            _logger.LogInformation(
+                "PAX void HREF for payment {PaymentId} terminal {TerminalId}: href={Href}",
+                request.PaymentId,
+                request.TerminalId,
+                response.HostTraceInformation?.HostReferenceNumber ?? string.Empty);
 
             return new TerminalTransactionResult
             {
