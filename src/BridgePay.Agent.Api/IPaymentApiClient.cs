@@ -15,6 +15,7 @@ public interface IPaymentApiClient
         string? hostReferenceNumber,
         string? terminalReferenceNumber,
         string? last4,
+        long? giftBalance,
         CancellationToken cancellationToken);
 }
  

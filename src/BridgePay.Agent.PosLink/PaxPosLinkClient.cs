@@ -196,6 +196,8 @@ public sealed class PaxPosLinkClient : IPaxPosLinkClient
                 responseCode,
                 response.ResponseMessage ?? string.Empty);
 
+            var giftBalance = ParseAmountCents(response.AmountInformation?.Balance1);
+
             return new TerminalTransactionResult
             {
                 Success = success,
@@ -208,7 +210,8 @@ public sealed class PaxPosLinkClient : IPaxPosLinkClient
                 HostReferenceNumber = response.HostInformation?.HostReferenceNumber ?? string.Empty,
                 CardType = response.AccountInformation?.CardType.ToString() ?? string.Empty,
                 MaskedPan = GetCardLast4(response.AccountInformation),
-                CardLast4 = GetCardLast4(response.AccountInformation)
+                CardLast4 = GetCardLast4(response.AccountInformation),
+                GiftBalance = giftBalance
             };
         }
         catch (OperationCanceledException)
@@ -774,6 +777,11 @@ public sealed class PaxPosLinkClient : IPaxPosLinkClient
         }
 
         return new string(digits.Slice(digitCount - 4, 4));
+    }
+
+    private static long? ParseAmountCents(string? value)
+    {
+        return long.TryParse(value, out var amount) ? amount : null;
     }
 
     private static TerminalTransactionResult Failure(string code, string message) =>

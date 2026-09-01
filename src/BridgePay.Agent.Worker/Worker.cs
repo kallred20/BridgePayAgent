@@ -166,6 +166,7 @@ public sealed class Worker : BackgroundService
                 result.HostReferenceNumber,
                 result.TerminalReferenceNumber ?? result.ReferenceNumber,
                 result.CardLast4,
+                null,
                 cancellationToken);
         }
         else
@@ -332,7 +333,7 @@ public sealed class Worker : BackgroundService
         try
         {
             // A callback failure should not turn an already-handled invalid message into a retry loop.
-            await PostPaymentEventAsync(paymentId, false, errorCode, errorMessage, null, null, null, null, cancellationToken);
+            await PostPaymentEventAsync(paymentId, false, errorCode, errorMessage, null, null, null, null, null, cancellationToken);
         }
         catch (Exception ex)
         {
@@ -353,6 +354,7 @@ public sealed class Worker : BackgroundService
         string? hostReferenceNumber,
         string? terminalReferenceNumber,
         string? last4,
+        long? giftBalance,
         CancellationToken cancellationToken)
     {
         return _paymentApiClient.PostPaymentEventAsync(
@@ -366,6 +368,7 @@ public sealed class Worker : BackgroundService
             hostReferenceNumber,
             terminalReferenceNumber,
             last4,
+            giftBalance,
             cancellationToken);
     }
 

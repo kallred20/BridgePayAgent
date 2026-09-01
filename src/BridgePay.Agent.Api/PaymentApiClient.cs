@@ -33,6 +33,7 @@ public sealed class PaymentApiClient : IPaymentApiClient
         string? hostReferenceNumber,
         string? terminalReferenceNumber,
         string? last4,
+        long? giftBalance,
         CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(paymentId))
@@ -51,7 +52,8 @@ public sealed class PaymentApiClient : IPaymentApiClient
                 ecrReferenceNumber,
                 hostReferenceNumber,
                 terminalReferenceNumber,
-                last4),
+                last4,
+                giftBalance),
             cancellationToken);
 
         if (response.StatusCode == HttpStatusCode.UnprocessableEntity && !string.IsNullOrWhiteSpace(last4))
@@ -67,7 +69,8 @@ public sealed class PaymentApiClient : IPaymentApiClient
                     errorMessage,
                     ecrReferenceNumber,
                     hostReferenceNumber,
-                    terminalReferenceNumber),
+                    terminalReferenceNumber,
+                    giftBalance),
                 cancellationToken);
         }
 
@@ -105,7 +108,8 @@ public sealed class PaymentApiClient : IPaymentApiClient
         [property: JsonPropertyName("error_message")] string? ErrorMessage,
         [property: JsonPropertyName("ecr_reference_number")] string? EcrReferenceNumber,
         [property: JsonPropertyName("host_reference_number")] string? HostReferenceNumber,
-        [property: JsonPropertyName("terminal_reference_number")] string? TerminalReferenceNumber);
+        [property: JsonPropertyName("terminal_reference_number")] string? TerminalReferenceNumber,
+        [property: JsonPropertyName("balance_cents")] long? GiftBalance);
 
     private sealed record PaymentEventWithLast4Request(
         [property: JsonPropertyName("status")] string Status,
@@ -116,5 +120,6 @@ public sealed class PaymentApiClient : IPaymentApiClient
         [property: JsonPropertyName("ecr_reference_number")] string? EcrReferenceNumber,
         [property: JsonPropertyName("host_reference_number")] string? HostReferenceNumber,
         [property: JsonPropertyName("terminal_reference_number")] string? TerminalReferenceNumber,
-        [property: JsonPropertyName("last4")] string? Last4);
+        [property: JsonPropertyName("last4")] string? Last4,
+        [property: JsonPropertyName("balance_cents")] long? GiftBalance);
 }

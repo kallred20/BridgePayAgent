@@ -79,6 +79,11 @@ public sealed class GiftCardCommandHandler : IGiftCardCommandHandler
 
         if (result.Success)
         {
+            _logger.LogInformation(
+                "Gift balance for payment {PaymentId}: balance_cents={GiftBalance}",
+                request.PaymentId,
+                result.GiftBalance);
+
             // Gift responses flow back through the same callback contract the worker already uses for payments.
             await PostPaymentEventAsync(
                 request.PaymentId,
@@ -89,6 +94,7 @@ public sealed class GiftCardCommandHandler : IGiftCardCommandHandler
                 result.HostReferenceNumber,
                 result.TerminalReferenceNumber ?? result.ReferenceNumber,
                 result.CardLast4,
+                result.GiftBalance,
                 cancellationToken);
         }
         else
@@ -120,7 +126,8 @@ public sealed class GiftCardCommandHandler : IGiftCardCommandHandler
             HostReferenceNumber = string.Empty,
             CardType = string.Empty,
             MaskedPan = string.Empty,
-            CardLast4 = string.Empty
+            CardLast4 = string.Empty,
+            GiftBalance = null
         };
 
         await _executionStore.SaveAsync(
@@ -153,6 +160,7 @@ public sealed class GiftCardCommandHandler : IGiftCardCommandHandler
                 null,
                 null,
                 null,
+                null,
                 cancellationToken);
         }
         catch (Exception ex)
@@ -174,6 +182,7 @@ public sealed class GiftCardCommandHandler : IGiftCardCommandHandler
         string? hostReferenceNumber,
         string? terminalReferenceNumber,
         string? last4,
+        long? giftBalance,
         CancellationToken cancellationToken)
     {
         return _paymentApiClient.PostPaymentEventAsync(
@@ -187,6 +196,7 @@ public sealed class GiftCardCommandHandler : IGiftCardCommandHandler
             hostReferenceNumber,
             terminalReferenceNumber,
             last4,
+            giftBalance,
             cancellationToken);
     }
 

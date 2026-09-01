@@ -14,4 +14,5 @@ public sealed class TerminalTransactionResult
     public string? CardType { get; init; }
     public string? MaskedPan { get; init; }
     public string? CardLast4 { get; init; }
+    public long? GiftBalance { get; init; }
 }
