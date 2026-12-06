@@ -23,8 +23,15 @@ builder.Services.AddOptions<PaymentApiOptions>()
     .ValidateOnStart();
 
 builder.Services.AddHostedService<Worker>();
+builder.Services.AddHostedService<NightlyTerminalReports>();
 
-builder.Services.AddSingleton<IPaxPosLinkClient, PaxPosLinkClient>();
+var reportOutboxPath = builder.Configuration["TerminalReports:OutboxPath"] ??
+    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "BridgePay", "terminal-reports");
+builder.Services.AddSingleton(new TerminalReportOutbox(reportOutboxPath));
+
+builder.Services.AddSingleton<PaxPosLinkClient>();
+builder.Services.AddSingleton<IPaxPosLinkClient>(services => services.GetRequiredService<PaxPosLinkClient>());
+builder.Services.AddSingleton<ITerminalReportReader>(services => services.GetRequiredService<PaxPosLinkClient>());
 builder.Services.AddSingleton<IGiftCardCommandHandler, GiftCardCommandHandler>();
 builder.Services.AddSingleton<ITerminalRegistry, TerminalRegistry>();
 builder.Services.AddSingleton<IPubSubConsumer, PubSubConsumer>();
