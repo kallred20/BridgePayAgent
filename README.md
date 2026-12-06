@@ -23,8 +23,9 @@ collection at the next scheduled run.
 
 Deploy the Payments API report migration and Gateway contract before updating
 the worker. The existing PaymentApi credentials also authenticate reports.
-Pending uploads are kept in a local outbox and retried. On Windows the default
-is `%ProgramData%\BridgePay\terminal-reports`. Set
+Pending uploads are kept in a local outbox. The worker sends reports and
+retries pending uploads only from 12:30 a.m. until 5:00 a.m. Eastern. Pending
+files carry over to the next upload window. On Windows the default is `%ProgramData%\BridgePay\terminal-reports`. Set
 `TerminalReports__OutboxPath` to override it. Make the directory writable by the
 worker service account and use persistent storage if the worker is containerized.
 Check logs for unavailable terminal reports and unresolved outbox uploads.

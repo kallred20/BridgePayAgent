@@ -39,7 +39,7 @@ public sealed class NightlyReportsTests
             var reader = new ReportReader(outbox);
             var api = new ReportApi { Fail = true };
             using var collector = new NightlyTerminalReports(settings, reader, api, outbox,
-                TimeProvider.System, NullLogger<NightlyTerminalReports>.Instance);
+                OvernightClock(), NullLogger<NightlyTerminalReports>.Instance);
 
             await collector.CollectAsync(default);
             Assert.Equal(7, outbox.PendingFiles().Count());
@@ -53,7 +53,7 @@ public sealed class NightlyReportsTests
             api.Fail = false;
             api.Attempts.Clear();
             using var restarted = new NightlyTerminalReports(settings, reader, api, new TerminalReportOutbox(directory),
-                TimeProvider.System, NullLogger<NightlyTerminalReports>.Instance);
+                OvernightClock(), NullLogger<NightlyTerminalReports>.Instance);
             await restarted.SendPendingAsync(default);
             Assert.True(staged.SetEquals(api.Attempts));
             Assert.Empty(outbox.PendingFiles());
@@ -65,6 +65,43 @@ public sealed class NightlyReportsTests
                 Directory.Delete(directory, recursive: true);
             }
         }
+    }
+
+    [Theory]
+    [InlineData("2026-01-05T05:29:59Z", false)]
+    [InlineData("2026-01-05T05:30:00Z", true)]
+    [InlineData("2026-01-05T10:00:00Z", false)]
+    [InlineData("2026-07-05T08:59:00Z", true)]
+    [InlineData("2026-07-05T09:00:00Z", false)]
+    [InlineData("2026-07-05T16:00:00Z", false)]
+    public async Task UploadsOnlyDuringTheEasternWindow(string utcTime, bool shouldUpload)
+    {
+        var directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        try
+        {
+            var outbox = new TerminalReportOutbox(directory);
+            await outbox.SaveAsync(MakeReport("terminal-1", "batch_history"));
+            var api = new ReportApi();
+            using var collector = new NightlyTerminalReports(Options.Create(new TerminalOptions()),
+                new ReportReader(outbox), api, outbox, new FixedClock(DateTimeOffset.Parse(utcTime)),
+                NullLogger<NightlyTerminalReports>.Instance);
+
+            await collector.SendPendingAsync(default);
+
+            Assert.Equal(shouldUpload ? 1 : 0, api.Attempts.Count);
+            Assert.Equal(shouldUpload ? 0 : 1, outbox.PendingFiles().Count());
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    private static TimeProvider OvernightClock() => new FixedClock(DateTimeOffset.Parse("2026-01-05T06:00:00Z"));
+
+    private sealed class FixedClock(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
     }
 
     [Fact]

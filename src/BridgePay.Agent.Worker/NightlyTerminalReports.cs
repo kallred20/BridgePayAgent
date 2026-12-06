@@ -16,19 +16,32 @@ public sealed class NightlyTerminalReports(
     ILogger<NightlyTerminalReports> logger) : BackgroundService
 {
     private static readonly TimeZoneInfo Eastern = TimeZoneInfo.FindSystemTimeZoneById("America/New_York");
+    private static readonly TimeSpan UploadStart = TimeSpan.FromMinutes(30);
+    private static readonly TimeSpan UploadEnd = TimeSpan.FromHours(5);
     private static readonly TimeSpan RetryInterval = TimeSpan.FromMinutes(1);
     private const int FailureReportLimit = 1000;
 
     public static DateTimeOffset NextRun(DateTimeOffset now)
     {
         var local = TimeZoneInfo.ConvertTime(now, Eastern);
-        var scheduled = local.Date.AddMinutes(30);
+        var scheduled = local.Date + UploadStart;
         if (scheduled < local.DateTime)
         {
             scheduled = scheduled.AddDays(1);
         }
 
         return TimeZoneInfo.ConvertTimeToUtc(scheduled, Eastern);
+    }
+
+    private static TimeSpan UploadTimeRemaining(DateTimeOffset now)
+    {
+        var local = TimeZoneInfo.ConvertTime(now, Eastern);
+        if (local.TimeOfDay < UploadStart || local.TimeOfDay >= UploadEnd)
+        {
+            return TimeSpan.Zero;
+        }
+
+        return TimeZoneInfo.ConvertTimeToUtc(local.Date + UploadEnd, Eastern) - now;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -52,10 +65,18 @@ public sealed class NightlyTerminalReports(
             }
 
             await SendPendingAsync(stoppingToken);
-            var remaining = nextRun - clock.GetUtcNow();
-            if (remaining > TimeSpan.Zero)
+            now = clock.GetUtcNow();
+            var delay = nextRun - now;
+            var uploadTimeRemaining = UploadTimeRemaining(now);
+            if (uploadTimeRemaining > TimeSpan.Zero)
             {
-                await Task.Delay(remaining < RetryInterval ? remaining : RetryInterval, clock, stoppingToken);
+                var retryDelay = uploadTimeRemaining < RetryInterval ? uploadTimeRemaining : RetryInterval;
+                delay = delay < retryDelay ? delay : retryDelay;
+            }
+
+            if (delay > TimeSpan.Zero)
+            {
+                await Task.Delay(delay, clock, stoppingToken);
             }
         }
     }
@@ -110,8 +131,17 @@ public sealed class NightlyTerminalReports(
         }
     }
 
-    public async Task SendPendingAsync(CancellationToken cancellationToken)
+    public async Task SendPendingAsync(CancellationToken stoppingToken)
     {
+        var remaining = UploadTimeRemaining(clock.GetUtcNow());
+        if (remaining <= TimeSpan.Zero)
+        {
+            return;
+        }
+
+        using var window = new CancellationTokenSource(remaining, clock);
+        using var upload = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken, window.Token);
+        var cancellationToken = upload.Token;
         try
         {
             foreach (var path in outbox.PendingFiles())
@@ -144,6 +174,10 @@ public sealed class NightlyTerminalReports(
                         Path.GetFileName(path), ex.GetType().Name);
                 }
             }
+        }
+        catch (OperationCanceledException) when (window.IsCancellationRequested && !stoppingToken.IsCancellationRequested)
+        {
+            // The upload window closed. Pending files will be picked up tomorrow.
         }
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
