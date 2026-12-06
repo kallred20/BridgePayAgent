@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using BridgePay.Agent.Contracts;
 using BridgePay.Agent.Terminals;
 using Microsoft.Extensions.Logging;
@@ -10,12 +11,13 @@ using POSLinkSemiIntegration.Util;
 
 namespace BridgePay.Agent.PosLink;
 
-public sealed class PaxPosLinkClient : IPaxPosLinkClient
+public sealed partial class PaxPosLinkClient : IPaxPosLinkClient, ITerminalReportReader
 {
     private const int TimeoutMs = 60000;
     private const int MaxEcrReferenceLength = 16;
     private const int MaxClerkIdLength = 8;
     private readonly ILogger<PaxPosLinkClient> _logger;
+    private readonly ConcurrentDictionary<(string Ip, int Port), SemaphoreSlim> _terminalLocks = new();
 
     public PaxPosLinkClient(ILogger<PaxPosLinkClient> logger)
     {
@@ -27,10 +29,7 @@ public sealed class PaxPosLinkClient : IPaxPosLinkClient
         TerminalEndpoint endpoint,
         CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-
-        var result = ExecuteSale(request, endpoint, cancellationToken);
-        return Task.FromResult(result);
+        return WithTerminalLockAsync(endpoint, () => ExecuteSale(request, endpoint, cancellationToken), cancellationToken);
     }
 
     public Task<TerminalTransactionResult> GiftAsync(
@@ -38,10 +37,7 @@ public sealed class PaxPosLinkClient : IPaxPosLinkClient
         TerminalEndpoint endpoint,
         CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-
-        var result = ExecuteGift(request, endpoint, cancellationToken);
-        return Task.FromResult(result);
+        return WithTerminalLockAsync(endpoint, () => ExecuteGift(request, endpoint, cancellationToken), cancellationToken);
     }
 
     public Task<TerminalTransactionResult> VoidAsync(
@@ -49,10 +45,7 @@ public sealed class PaxPosLinkClient : IPaxPosLinkClient
         TerminalEndpoint endpoint,
         CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-
-        var result = ExecuteVoid(request, endpoint, cancellationToken);
-        return Task.FromResult(result);
+        return WithTerminalLockAsync(endpoint, () => ExecuteVoid(request, endpoint, cancellationToken), cancellationToken);
     }
 
     public Task<TerminalTransactionResult> ReturnAsync(
@@ -60,10 +53,23 @@ public sealed class PaxPosLinkClient : IPaxPosLinkClient
         TerminalEndpoint endpoint,
         CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested();
+        return WithTerminalLockAsync(endpoint, () => ExecuteReturn(request, endpoint, cancellationToken), cancellationToken);
+    }
 
-        var result = ExecuteReturn(request, endpoint, cancellationToken);
-        return Task.FromResult(result);
+    private async Task<T> WithTerminalLockAsync<T>(
+        TerminalEndpoint endpoint, Func<T> action, CancellationToken cancellationToken)
+    {
+        var gate = _terminalLocks.GetOrAdd((endpoint.IpAddress, endpoint.Port), _ => new SemaphoreSlim(1));
+        await gate.WaitAsync(cancellationToken);
+        try
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return action();
+        }
+        finally
+        {
+            gate.Release();
+        }
     }
 
     private TerminalTransactionResult ExecuteGift(

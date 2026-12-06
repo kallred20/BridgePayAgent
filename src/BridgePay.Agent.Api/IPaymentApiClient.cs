@@ -4,6 +4,8 @@ namespace BridgePay.Agent.Api;
 
 public interface IPaymentApiClient
 {
+    Task PostReportAsync(TerminalReport report, CancellationToken cancellationToken);
+
     Task PostPaymentEventAsync(
         string paymentId,
         string status,

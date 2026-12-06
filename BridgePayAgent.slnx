@@ -8,4 +8,7 @@
     <Project Path="src/BridgePay.Agent.Terminals/BridgePay.Agent.Terminals.csproj" />
     <Project Path="src/BridgePay.Agent.Worker/BridgePay.Agent.Worker.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/BridgePay.Agent.Reporting.Tests/BridgePay.Agent.Reporting.Tests.csproj" />
+  </Folder>
 </Solution>

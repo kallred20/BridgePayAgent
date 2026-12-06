@@ -1,3 +1,4 @@
+using BridgePay.Agent.Contracts;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -30,6 +31,12 @@ public sealed class PaymentApiClient : IPaymentApiClient
         }
 
         _httpClient.BaseAddress = address;
+    }
+
+    public async Task PostReportAsync(TerminalReport report, CancellationToken cancellationToken)
+    {
+        using var response = await PostAuthenticatedAsync("reports", report, cancellationToken);
+        response.EnsureSuccessStatusCode();
     }
 
     public async Task PostPaymentEventAsync(
@@ -90,14 +97,15 @@ public sealed class PaymentApiClient : IPaymentApiClient
         }
     }
 
-    private async Task<HttpResponseMessage> PostPaymentEventAsync(
-        string paymentId,
-        object payload,
-        CancellationToken cancellationToken)
+    private Task<HttpResponseMessage> PostPaymentEventAsync(
+        string paymentId, object payload, CancellationToken cancellationToken) =>
+        PostAuthenticatedAsync($"payments/{Uri.EscapeDataString(paymentId)}/events", payload, cancellationToken);
+
+    private async Task<HttpResponseMessage> PostAuthenticatedAsync(
+        string path, object payload, CancellationToken cancellationToken)
     {
-        var path = $"payments/{Uri.EscapeDataString(paymentId)}/events";
         var token = await _tokens.GetAsync(_httpClient, null, cancellationToken);
-        var response = await SendPaymentEventAsync(path, payload, token, cancellationToken);
+        var response = await SendAuthenticatedAsync(path, payload, token, cancellationToken);
         if (response.StatusCode != HttpStatusCode.Unauthorized)
         {
             return response;
@@ -105,10 +113,10 @@ public sealed class PaymentApiClient : IPaymentApiClient
 
         response.Dispose();
         token = await _tokens.GetAsync(_httpClient, token, cancellationToken);
-        return await SendPaymentEventAsync(path, payload, token, cancellationToken);
+        return await SendAuthenticatedAsync(path, payload, token, cancellationToken);
     }
 
-    private async Task<HttpResponseMessage> SendPaymentEventAsync(
+    private async Task<HttpResponseMessage> SendAuthenticatedAsync(
         string path,
         object payload,
         PaymentApiTokenCache.Token token,
