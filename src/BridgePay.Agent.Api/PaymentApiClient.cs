@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.Options;
@@ -8,10 +9,12 @@ namespace BridgePay.Agent.Api;
 public sealed class PaymentApiClient : IPaymentApiClient
 {
     private readonly HttpClient _httpClient;
+    private readonly PaymentApiTokenCache _tokens;
 
-    public PaymentApiClient(HttpClient httpClient, IOptions<PaymentApiOptions> options)
+    public PaymentApiClient(HttpClient httpClient, IOptions<PaymentApiOptions> options, PaymentApiTokenCache tokens)
     {
         _httpClient = httpClient;
+        _tokens = tokens;
 
         var baseUrl = options.Value.BaseUrl?.Trim();
         if (string.IsNullOrWhiteSpace(baseUrl))
@@ -19,7 +22,14 @@ public sealed class PaymentApiClient : IPaymentApiClient
             throw new InvalidOperationException("PaymentApi:BaseUrl is required.");
         }
 
-        _httpClient.BaseAddress = new Uri(AppendTrailingSlash(baseUrl), UriKind.Absolute);
+        var address = new Uri(baseUrl.TrimEnd('/') + "/", UriKind.Absolute);
+        if (address.Scheme != Uri.UriSchemeHttps &&
+            !(address.Scheme == Uri.UriSchemeHttp && address.IsLoopback))
+        {
+            throw new InvalidOperationException("PaymentApi:BaseUrl must use HTTPS outside loopback.");
+        }
+
+        _httpClient.BaseAddress = address;
     }
 
     public async Task PostPaymentEventAsync(
@@ -74,30 +84,40 @@ public sealed class PaymentApiClient : IPaymentApiClient
                 cancellationToken);
         }
 
-        if (!response.IsSuccessStatusCode)
+        using (response)
         {
-            var responseBody = await response.Content.ReadAsStringAsync(cancellationToken);
-            throw new HttpRequestException(
-                $"Payment event request failed with status {(int)response.StatusCode} ({response.StatusCode}). Response: {responseBody}",
-                null,
-                response.StatusCode);
+            response.EnsureSuccessStatusCode();
         }
     }
 
-    private static string AppendTrailingSlash(string value)
-    {
-        return value.EndsWith("/", StringComparison.Ordinal) ? value : $"{value}/";
-    }
-
-    private Task<HttpResponseMessage> PostPaymentEventAsync(
+    private async Task<HttpResponseMessage> PostPaymentEventAsync(
         string paymentId,
-        object request,
+        object payload,
         CancellationToken cancellationToken)
     {
-        return _httpClient.PostAsJsonAsync(
-            $"payments/{Uri.EscapeDataString(paymentId)}/events",
-            request,
-            cancellationToken);
+        var path = $"payments/{Uri.EscapeDataString(paymentId)}/events";
+        var token = await _tokens.GetAsync(_httpClient, null, cancellationToken);
+        var response = await SendPaymentEventAsync(path, payload, token, cancellationToken);
+        if (response.StatusCode != HttpStatusCode.Unauthorized)
+        {
+            return response;
+        }
+
+        response.Dispose();
+        token = await _tokens.GetAsync(_httpClient, token, cancellationToken);
+        return await SendPaymentEventAsync(path, payload, token, cancellationToken);
+    }
+
+    private async Task<HttpResponseMessage> SendPaymentEventAsync(
+        string path,
+        object payload,
+        PaymentApiTokenCache.Token token,
+        CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, path);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token.Value);
+        request.Content = JsonContent.Create(payload);
+        return await _httpClient.SendAsync(request, cancellationToken);
     }
 
     private sealed record PaymentEventRequest(
